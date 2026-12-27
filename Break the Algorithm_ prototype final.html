@@ -1,0 +1,141 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Break the Algorithm</title>
+<meta name="claude:search" content="A learning game prototype about breadth-first search. Players add traffic to an ambulance route to fool the algorithm, choose a better method, watch a race and collect a flashcard. An illustrated city map.">
+<style>
+:root{--bg:#f5f3ee;--card:#fff;--ink:#17202e;--line:#d9d5c9;--o:#b4471f;--t:#1f6f8b;--map:#eceadf;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111722;--card:#1b2432;--ink:#f1efe9;--line:#3a4556;--o:#e06a3c;--t:#3d9ab8;--map:#202a39;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111722;--card:#1b2432;--ink:#f1efe9;--line:#3a4556;--o:#e06a3c;--t:#3d9ab8;--map:#202a39;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:1.3rem;margin:0}h2{margin:4px 0 8px;font-size:1.45rem;line-height:1.25}
+#steps{display:flex;gap:6px;margin:12px 0}#steps b{flex:1;text-align:center;border:1px solid var(--line);border-radius:8px;padding:4px;font-size:.85rem}#steps b.on{background:var(--o);color:#fff;border-color:var(--o)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+svg{width:100%;display:block;background:var(--map);border-radius:10px}
+button{font:inherit;cursor:pointer;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:10px;padding:9px 14px}
+#opts button{display:block;width:100%;text-align:left;margin-top:8px}#opts button.go{background:var(--o);border-color:var(--o);color:#fff;font-weight:700;text-align:center}
+button:focus-visible,g[tabindex]:focus-visible{outline:3px solid var(--t)}
+#msg{min-height:1.5em;font-weight:600}
+text{fill:var(--ink);font:600 13px system-ui;text-anchor:middle}
+g[tabindex]{cursor:pointer}
+</style></head><body><main>
+<header><h1>Break the Algorithm</h1><button id="cards">Flashcard</button></header>
+<div id="steps"></div>
+<div class="grid"><div class="card"><svg id="map" viewBox="0 0 420 270" aria-label="City map from the ambulance station A to the hospital D"></svg><div id="legend"></div></div>
+<div class="card" aria-live="polite"><h2 id="q"></h2><div id="text"></div><div id="opts"></div><p id="msg"></p></div></div>
+</main><script>
+const $=i=>document.getElementById(i),KEY="bta-bfs-card";
+const P={A:[55,135,"Station"],B:[210,55,"Market"],C:[130,215,"School"],D:[365,135,"Hospital"],E:[290,215,"Park"]};
+const R=["AB","BD","AC","CE","ED"],OLD=["A","B","D"],NEW=["A","C","E","D"];
+let t,show={},pick=null,miss,hinted,saved=null,anim;
+const clear=()=>Object.fromEntries(R.map(r=>[r,3]));
+const sum=p=>p.slice(1).reduce((s,n,i)=>s+t[R.find(r=>r.includes(p[i])&&r.includes(n))],0);
+const pts=p=>p.map(n=>P[n].slice(0,2).join(",")).join(" ");
+function draw(){
+ let h='<ellipse cx="210" cy="140" rx="75" ry="32" fill="#7fa37a" opacity=".3"/>';for(const[x,y]of[[30,30],[100,45],[300,35],[370,60],[25,235],[375,235],[205,240]])h+=`<rect x="${x}" y="${y-12}" width="34" height="24" rx="5" fill="#c9905f" opacity=".3"/>`;
+ for(const r of R){const a=P[r[0]],b=P[r[1]],c=`x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"`,slow=t[r]>3;
+  h+=`<g data-r="${r}" ${pick?`tabindex="0" role="button" aria-label="Road ${r[0]} to ${r[1]}"`:""}><line ${c} stroke="${slow?"#e8a27f":"var(--card)"}" stroke-width="20" stroke-linecap="round"/><line ${c} stroke="transparent" stroke-width="36"/></g>`}
+ if(show.old)h+=`<polyline points="${pts(OLD)}" fill="none" stroke="var(--o)" stroke-width="6" pointer-events="none"/>`;
+ if(show.new)h+=`<polyline points="${pts(NEW)}" fill="none" stroke="var(--t)" stroke-width="6" stroke-dasharray="10 6" pointer-events="none"/>`;
+ for(const r of R){const x=(P[r[0]][0]+P[r[1]][0])/2,y=(P[r[0]][1]+P[r[1]][1])/2;h+=`<g pointer-events="none"><rect x="${x-27}" y="${y-11}" width="54" height="22" rx="11" fill="var(--card)" stroke="${t[r]>3?"var(--o)":"var(--line)"}" stroke-width="2"/><text x="${x}" y="${y+5}">${pick&&r==="AB"?"🔒 ":""}${t[r]} min</text></g>`}
+ for(const n in P){const[x,y,name]=P[n],up=y<200;h+=`<circle cx="${x}" cy="${y}" r="17" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/><text x="${x}" y="${y+5}">${n}</text><text x="${x}" y="${up?y-27:y+36}">${name}</text>`}
+ h+='<g id="cars"></g>';$("map").innerHTML=h;
+ $("legend").textContent=(show.old?`Orange, BFS: ${sum(OLD)} min   `:"")+(show.new?`· Teal dashed, other route: ${sum(NEW)} min`:"");
+}
+function screen(step,q,text,opts=[]){
+ cancelAnimationFrame(anim);
+ $("steps").innerHTML=["Solve","Predict","Break","Fix"].map((s,i)=>`<b class="${i===step?"on":""}">${i+1}. ${s}</b>`).join("");
+ $("q").textContent=q;$("text").textContent=text;$("msg").textContent="";$("opts").innerHTML="";
+ for(const[label,fn,go]of opts){const b=document.createElement("button");b.textContent=label;b.onclick=fn;if(go)b.className="go";$("opts").append(b)}
+}
+const no=(i,m)=>()=>{miss[i]++;$("msg").textContent="Not quite. "+m};
+function home(){$("steps").style.display="none";hit=null;t=clear();show={};pick=null;miss=[0,0,0,0];hinted=false;draw();
+ screen(-1,"Pick a mission: fool the machine","Each one follows a sensible rule. Find the case where the rule fails, say why, and fix it.",[["1 · BFS: ambulance",solve,1],["2 · Binary Search: phone list",binary,1],["3 · DFS: rescue robot",dfs,1],["4 · Greedy Best-First: drone",greedyM,1]])}
+function solve(){hit=null;$("steps").style.display="";show={};draw();screen(0,"Which route is fastest right now?","Every road takes 3 minutes. The ambulance goes from A to D.",[
+ ["A → B → D",()=>{show={old:1};draw();screen(0,"Yes: 6 minutes","BFS picks this route too, because it has the fewest roads.",[["Next",predict,1]])}],
+ ["A → C → E → D",no(0,"A→C→E→D uses 3 roads of 3 minutes each, which is 9 minutes. A→B→D uses 2 roads, which is only 6.")]])}
+function predict(){t=clear();t.AC=10;show={old:1};draw();screen(1,"Traffic on A–C. Is BFS still fastest?","Pick the answer with the right reason.",[
+ ["No: any traffic breaks BFS",no(1,"Traffic only matters if it is on a road you use, or if it changes which route is fastest. The ambulance uses A–B and B–D, so it still takes 6 minutes.")],
+ ["Yes: its route does not use A–C",()=>screen(1,"Correct","Not every change breaks an algorithm.",[["Now break it",breakIt,1]])],
+ ["No: BFS will switch to another route",no(1,"BFS counts roads and never reads minutes, so traffic cannot make it switch. Its route here is still fastest only because the jam is elsewhere.")]])}
+function breakIt(){t=clear();show={old:1};pick=true;draw();screen(2,"Tap one road to add traffic","Make the ambulance’s route slower than another route. You have one traffic jam to place. Road A–B is locked.",[["Show me",()=>jam("BD",true)]])}
+function jam(r,helped){if(r==="AB"){$("msg").textContent="A–B is locked. Try another road.";return}
+ t=clear();t[r]=10;if(sum(OLD)<=sum(NEW)){draw();no(2,"BFS is still on a fastest route. Try another road.")();return}
+ if(helped)miss[2]++;pick=null;show={old:1,new:1};draw();
+ screen(2,"You broke it!",`The ambulance still takes ${sum(OLD)} minutes. Another route takes ${sum(NEW)}. BFS missed it because it counts roads, not minutes.`,[["Fix it",fix,1]])}
+function fix(){show={old:1};draw();screen(3,"Which method should plan now?","Road times are no longer equal.",[
+ ["BFS: count roads",no(3,"BFS counts roads. A→B→D has 2 roads and the other route has 3, so it picks the same route again, even with the jam on it.")],
+ ["DFS: follow one path as far as it goes",no(3,"DFS follows the first path it tries until it ends. It never adds up minutes, so finding the fastest route would be luck.")],
+ ["Dijkstra: add up minutes",next]])}
+function next(){screen(3,"Dijkstra has checked B and C. What is next?","It always checks the place with the smallest total time from A.",[
+ ["D, the hospital",()=>{hinted=true;no(3,"Reaching D through B takes 3 + 10 minutes.")()}],
+ ["E, the park",race]])}
+function race(){show={old:1,new:1};draw();screen(-1,"Race to the hospital","Both ambulances leave together.");
+ const at=(p,m)=>{for(let i=1;i<p.length;i++){const d=sum([p[i-1],p[i]]),a=P[p[i-1]],b=P[p[i]];if(m<=d)return[a[0]+(b[0]-a[0])*m/d,a[1]+(b[1]-a[1])*m/d];m-=d}return P.D};
+ let start;const tick=now=>{start??=now;const m=(now-start)/350;
+  $("cars").innerHTML=[[OLD,"var(--o)"],[NEW,"var(--t)"]].map(([p,c])=>{const[x,y]=at(p,m);return`<rect x="${x-12}" y="${y-9}" width="24" height="18" rx="4" fill="${c}"/><text x="${x}" y="${y+5}" style="fill:#fff">+</text>`}).join("");
+  if(m<sum(OLD))anim=requestAnimationFrame(tick);else result()};anim=requestAnimationFrame(tick)}
+function result(){const stars=[miss[1],miss[2],miss[3]].filter(x=>!x).length;saved="1";try{localStorage.setItem(KEY,"1")}catch(e){}
+ const worst=Math.max(...miss),where=worst?["Solve","Predict","Break","Fix"][miss.indexOf(worst)]:"none";
+ screen(-1,"Fewer roads ≠ less time "+"★".repeat(stars)+"☆".repeat(3-stars),`BFS: ${sum(OLD)} min. Dijkstra: ${sum(NEW)} min. Teacher note: ${worst?"most help needed at "+where:"no wrong tries in any step"}.`,[["Final check: a new case",()=>quiz("New case: friends network","You want the fewest introductions to reach someone. Every introduction counts the same. Is BFS a good choice?","Yes: every step costs the same",{"No: BFS failed with traffic":"It failed because roads took different times. Here every step is equal, so the fewest steps really is the best answer.","No: use Dijkstra instead":"Dijkstra would give the same answer but does extra work tracking costs that are all equal. BFS is enough."},card),1],["Next mission",binary],["All missions",home]])}
+function card(){hit=null;let has=saved;try{has=has||localStorage.getItem(KEY)}catch(e){}
+ t=clear();pick=null;show={};if(has){t.BD=10;show={old:1,new:1}}draw();
+ if(!has)return screen(-1,"No flashcard yet","Break BFS and finish the level to earn it.",[["Back",home,1]]);
+ screen(-1,"BFS: the weakness you found","It picks the fewest roads. It assumes every road costs the same. Traffic on B–D broke that. Quick check: if only C–E were slow, would BFS still be fastest?",[
+ ["Yes",()=>$("msg").textContent="Correct. BFS never uses C–E."],["No",()=>$("msg").textContent="Look again: is C–E on the BFS route?"],["Play again",home,1]])}
+const pic=h=>{$("map").innerHTML=h;$("legend").textContent=""};
+const box=(x,y,w,label,c,attr="")=>`<g ${attr}><rect x="${x-w/2}" y="${y-20}" width="${w}" height="40" rx="10" fill="${c||"var(--card)"}" stroke="var(--ink)" stroke-width="2"/><text x="${x}" y="${y+5}"${c?' style="fill:#fff"':""}>${label}</text></g>`;
+const tap=(k,label)=>`data-k="${k}" tabindex="0" role="button" aria-label="${label}"`;
+const line=(a,b)=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="var(--line)" stroke-width="8"/>`;
+let hit=null;
+function start(name,how,job,go){$("steps").style.display="none";hit=null;screen(-1,name,how+" "+job,[["Start",go,1],["All missions",home]])}
+function walk(title,frames,i,then){const[text,draw]=frames[i];draw();screen(-1,`${title}: step ${i+1} of ${frames.length}`,text,[i+1<frames.length?["Next step",()=>walk(title,frames,i+1,then),1]:["Continue",then,1]])}
+const quiz=(q,text,right,wrong,then)=>screen(-1,q,text,[right,...Object.keys(wrong)].sort().map(w=>[w,w===right?then:()=>$("msg").textContent=wrong[w]]));
+const fixWith=(q,right,wrong,then)=>quiz(q,"Choose the method to use instead.",right,wrong,then);
+const done=(text,next)=>screen(-1,"Mission complete",text,[[next===home?"All missions":"Next mission",next,1]]);
+
+/* Binary Search */
+let list,sel;
+const cells=(on={},can)=>pic(list.map((v,i)=>box(36+i*58,130,50,v,on[i],can?tap(i,"Number "+v):"")+(on[i]?`<text x="${36+i*58}" y="175">${on[i]==="var(--t)"?"60!":"check"}</text>`:"")).join("")+'<text x="210" y="60">Phone list. Looking for 60.</text>');
+function binary(){start("Mission 2: Binary Search","Binary Search checks the middle number, then throws away the half where the target should not be.","Your job: swap two numbers so it cannot find 60.",()=>{list=[10,20,30,40,50,60,70];cells();quiz("You be Binary Search","The list is sorted and you want 60. Which number do you check first?","40, the middle",{"10, the first one":"Checking from the start is Linear Search. Binary Search jumps to the middle so it can discard half at once.","60, the target":"The algorithm does not know where 60 is. Finding its position is the whole job."},()=>{
+ list=[10,20,30,40,50,60,70];sel=null;hit=k=>{if(sel===null){sel=+k;cells({[sel]:"var(--o)"},1);$("msg").textContent="Now tap a second number.";return}
+  [list[sel],list[k]]=[list[k],list[sel]];sel=null;let lo=0,hi=6,f=[],found=false;
+  while(lo<=hi){const m=(lo+hi)>>1,v=list[m],snap=[...list];found=v===60;
+   f.push([found?"Middle is 60. Found it.":`Middle is ${v}. 60 is ${v<60?"bigger, so throw away the left half":"smaller, so throw away the right half"}.`,()=>{list=snap;cells({[m]:found?"var(--t)":"var(--o)"})}]);
+   if(found)break;v<60?lo=m+1:hi=m-1}
+  if(found){list=[10,20,30,40,50,60,70];cells({},1);$("msg").textContent="Binary Search still found 60. Try another swap.";return}
+  hit=null;f.push(["Nothing is left to check. It says 60 is not in the list, but it is! Binary Search only works on sorted data.",()=>cells({[list.indexOf(60)]:"var(--t)"})]);
+  walk("Binary Search",f,0,()=>fixWith("The list is unsorted. What works?","Linear Search: check one by one",{"Binary Search again":"It checks 40, sees 60 is bigger and throws away the left half again. The list is still unsorted, so it fails the same way.","Start from a different middle":"Any starting point still throws away a part based on order. In an unsorted list, 60 could be in the part you discard."},()=>{
+   const n=list.indexOf(60);walk("Linear Search",list.slice(0,n+1).map((v,i)=>[v===60?"Found 60. Checking one by one needs no sorting.":`${v} is not 60. Check the next one.`,()=>cells({[i]:v===60?"var(--t)":"var(--o)"})]),0,()=>quiz("New case","This list is sorted biggest first: 90 80 70 60 50. The same rule (bigger target, go right) looks for 80. Will it find it?","No: it searches the wrong side",{"Yes: the list is sorted":"It is sorted, but in the opposite order. The middle is 70, 80 is bigger, so the rule goes right, where only smaller numbers are.","Yes: 80 is near the start":"Binary Search does not look near the start. It checks the middle, 70, then discards the left half that holds 80."},()=>done("Binary Search is very fast, but it must know how the data is ordered. Contacts and dictionaries are kept sorted for this.",dfs)))}))};
+ cells({},1);screen(-1,"Hide 60 from Binary Search","It checks the middle (40) first. 60 is bigger, so it only looks to the right of 40. Move 60 to the left: tap 60, then tap 20. They will swap places.",[["All missions",home]])})})}
+
+/* Depth-First Search */
+const G={S:[210,35,"Start"],L1:[90,95,"L1"],M1:[210,95,"M1"],R:[340,95,"R"],L2:[90,160,"L2"],M2:[210,160,"M2"],L3:[90,230,"L3"]};
+const E2=["S L1","S M1","S R","L1 L2","L2 L3","M1 M2"].map(e=>e.split(" "));
+const D=["S","L1","L2","L3","M1","M2","R"],B=["S","L1","M1","R","L2","M2","L3"];
+const rooms=(seen=[],exit,can)=>pic(E2.map(([a,b])=>line(G[a],G[b])).join("")+Object.entries(G).map(([k,[x,y,n]])=>box(x,y,70,k===exit?"EXIT":n,seen.includes(k)?(k===exit?"var(--t)":"var(--o)"):"",can&&k!=="S"?tap(k,"Room "+n):"")).join(""));
+function dfs(){start("Mission 3: Depth-First Search (DFS)","A rescue robot uses DFS: it follows one path to its end before trying another, leftmost first.","Your job: hide the exit close to Start, where DFS still reaches it late.",()=>{rooms(["S","L1"]);quiz("You be DFS","The robot went from Start to L1. Which room does it check next?","L2",{"M1":"M1 is next to Start. Checking it now is what BFS does. DFS finishes the path it is on before going back.","R":"R is also next to Start. DFS only returns for it after the left and middle paths are fully explored."},()=>{
+ rooms([],null,1);screen(-1,"Tap a room to place the exit","Orange rooms will show what the robot checks.",[["All missions",home]]);
+ hit=k=>{const near=["L1","M1","R"].includes(k),d=D.indexOf(k),b=B.indexOf(k);
+  if(!near||d<=b){$("msg").textContent=near?"DFS finds that one quickly. Try another room next to Start.":"Keep the exit one door from Start.";return}
+  hit=null;const f=D.slice(1,d+1).map((r,i)=>[r===k?`Exit found after checking ${d} rooms. It was only one door away!`:`DFS checks ${r} and keeps going deeper.`,()=>rooms(D.slice(0,i+2),k)]);
+  walk("DFS",f,0,()=>fixWith("Which search finds the nearest exit first?","Breadth-First Search (BFS)",{"DFS again":"Same rule, same order: it goes all the way down the left path first and reaches your exit just as late.","Binary Search":"Binary Search needs sorted data where one check rules out half. Rooms have no order that says which side the exit is on."},()=>
+   walk("BFS",B.slice(1,b+1).map((r,i)=>[r===k?`Found after ${b} rooms instead of ${d}.`:`BFS checks ${r}, one door from Start.`,()=>rooms(B.slice(0,i+2),k)]),0,()=>{rooms([],"L3");quiz("New case","Now the exit is at L3, the far end of the left path. Is DFS slower than BFS this time?","No: DFS gets there sooner",{"Yes: BFS is always better":"No method is always better. BFS checks every nearer room first, so it needs 6 rooms here. DFS needs only 3.","Yes: DFS goes too deep":"Going deep is exactly what helps here, because the exit is deep on the first path DFS tries."},()=>done("DFS goes deep; BFS goes nearest first. Which is better depends on where the answer is.",greedyM))})))}})})}
+
+/* Greedy Best-First */
+const Q={S:[50,135],X:[270,60],Y:[180,215],G:[370,135]},H={X:2,Y:4};
+const sky=(w,on=[],can)=>pic(["SX","XG","SY","YG"].map(r=>{const a=Q[r[0]],b=Q[r[1]],x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;return `<g ${can?tap(r,"Path "+r):""}>${line(a,b)}<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="transparent" stroke-width="34"/>${box(x,y,66,w[r]+" min",w[r]>4?"var(--o)":"")}</g>`}).join("")+Object.entries(Q).map(([n,[x,y]])=>box(x,y,44,n,on.includes(n)?"var(--t)":"")).join("")+'<text x="270" y="30">Drone’s guess: X to G = 2</text><text x="180" y="258">Drone’s guess: Y to G = 4</text>');
+function greedyM(){start("Mission 4: Greedy Best-First Search","A delivery drone flies from S to G. Greedy Best-First always goes to the point that looks closest to G.","Your job: add strong wind to one path so the drone picks badly.",()=>{
+ const base={SX:4,XG:2,SY:3,YG:4};sky(base,["S"]);quiz("You be Greedy Best-First","You are at S. Its rule: go to whichever place looks closest to G. Where do you fly?","X (guess 2)",{"Y (guess 4)":"Y looks farther from G. The shorter first flight (3 minutes) does not matter, because this rule only reads the guess.","Whichever path takes less time":"That uses real travel time. Greedy Best-First ignores it and looks only at the guess of what is left."},()=>{sky(base,[],1);screen(-1,"Tap one path to add wind","That path will take 10 minutes. The straight-line guesses stay the same.",[["All missions",home]]);
+ hit=r=>{const w={...base,[r]:10},g=w.SX+w.XG,best=Math.min(g,w.SY+w.YG);
+  if(g===best){$("msg").textContent="The drone is still fastest. Try another path.";return}
+  hit=null;walk("Greedy Best-First",[["The drone is at S and wants to reach G. It can go through X or Y. It only asks which one seems closer to G: X (2) beats Y (4). So it picks X and ignores the 10-minute wind on the way there.",()=>sky(w,["S","X"])],[`It reaches G in ${g} minutes. The other way takes ${best}. It trusted the guess and ignored real travel time.`,()=>sky(w,["S","X","G"])]],0,()=>
+   fixWith("Which method counts real time AND the guess?","A* Search",{"Greedy Best-First again":"It reads only the guesses, and wind did not change them. It picks X again.","Depth-First Search":"DFS follows one path to its end without comparing times, so it finds the faster way only by luck."},()=>
+   walk("A*",[[`Score = time so far + guess. X: ${w.SX} + 2 = ${w.SX+2}. Y: 3 + 4 = 7.`,()=>sky(w,["S"])],[`A* compares these scores with the real time to G and picks the way through Y: ${best} minutes.`,()=>sky(w,["S","Y","G"])]],0,()=>{const n={SX:2,XG:3,SY:4,YG:4};sky(n);quiz("New case","New times: S–X 2, X–G 3, S–Y 4, Y–G 4. Will Greedy Best-First pick a slow route?","No: here the guess leads well",{"Yes: it ignores travel time":"It does ignore time, but here X both looks closer and is faster: 5 minutes against 8. A weakness does not show up every time.","Yes: it is never right":"It is often right and quick to compute. It just gives no guarantee."},()=>done("A guess is useful, but it is not the real cost. Game characters and robots use A* to combine both.",home))})))}})})}
+
+function act(e){const k=e.target.closest("g[data-k],g[data-r]");if(!k)return;if(hit){hit(k.dataset.k)}else if(pick&&k.dataset.r)jam(k.dataset.r)}
+$("map").onclick=act;$("map").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();act(e)}};
+$("cards").onclick=card;home();
+</script></body></html>
