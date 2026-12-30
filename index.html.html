@@ -1,0 +1,235 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Break the Algorithm</title>
+<meta name="claude:search" content="A practice game for BFS and binary search. Students learn the idea, practise on missions and master harder problems with explanations for every mistake. A teacher dashboard shows where learners struggle.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#17202e;--mute:#667085;--line:#e3ded2;--o:#c4501f;--t:#1f6f8b;--g:#2e7d4f;--r:#b3342b;--soft:#efece3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1520;--card:#19222f;--ink:#f2efe8;--mute:#9aa6b8;--line:#2e3a4b;--o:#e2733f;--t:#4aa8c5;--g:#55b880;--r:#e0665c;--soft:#222d3d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1520;--card:#19222f;--ink:#f2efe8;--mute:#9aa6b8;--line:#2e3a4b;--o:#e2733f;--t:#4aa8c5;--g:#55b880;--r:#e0665c;--soft:#222d3d;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:18px}
+h1,h2,h3{font-family:'Space Grotesk',system-ui,sans-serif;margin:0 0 6px;line-height:1.2}h1{font-size:clamp(1.8rem,6vw,3rem)}
+nav{display:flex;justify-content:space-between;gap:8px;margin-bottom:20px}
+button{font:600 1rem Inter,system-ui;cursor:pointer;background:var(--card);color:var(--ink);border:1.5px solid var(--line);border-radius:12px;padding:10px 16px}
+button:hover{border-color:var(--t)}button:focus-visible,g[tabindex]:focus-visible{outline:3px solid var(--t)}
+.go{background:var(--o);border-color:var(--o);color:#fff}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));align-items:start;margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 6px 20px #0000000d}
+.mute{color:var(--mute)}.soon{opacity:.55}
+.bar{height:8px;background:var(--soft);border-radius:9px;margin:10px 0;overflow:hidden}.bar i{display:block;height:100%;background:var(--g)}
+.opt{display:block;width:100%;text-align:left;margin-top:8px}.opt.ok{border-color:var(--g);background:color-mix(in srgb,var(--g) 15%,var(--card))}.opt.no{border-color:var(--r);background:color-mix(in srgb,var(--r) 13%,var(--card))}
+.note{margin-top:12px;padding:12px;border-radius:12px;background:var(--soft)}
+svg{width:100%;display:block;background:var(--soft);border-radius:12px}text{fill:var(--ink);font:600 13px Inter,system-ui;text-anchor:middle}g[tabindex]{cursor:pointer}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:.92rem}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+</style></head><body><main id="app"></main><script>
+const app=document.getElementById("app"),KEY="bta5";
+let S={s:{},miss:{}};try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const rnd=n=>Math.random()*n|0,pick=a=>a[rnd(a.length)],mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const LV=["Discover","Decode","Disrupt"];
+/* drawing */
+const svg=(h,v="0 0 420 240")=>`<svg viewBox="${v}">${h}</svg>`;
+const box=(x,y,w,l,c,a="")=>`<g ${a}><rect x="${x-w/2}" y="${y-18}" width="${w}" height="36" rx="10" fill="${c||"var(--card)"}" stroke="var(--ink)" stroke-width="1.5"/><text x="${x}" y="${y+5}"${c?' style="fill:#fff"':""}>${l}</text></g>`;
+const ln=(a,b,c="var(--mute)",w=4)=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${w}"/>`;
+const tap=k=>`data-k="${k}" tabindex="0" role="button" aria-label="Choose ${k}"`;
+const arr=(a,hi={},can)=>svg(a.map((v,i)=>box(30+i*60,70,50,v,hi[i],can?tap(i):"")+`<text x="${30+i*60}" y="115" style="fill:var(--mute)">${i+1}</text>`).join(""),"0 0 420 140");
+/* question helpers: options are [label, why it is wrong] */
+const mc=(tag,q,fig,right,why,wrong,hint)=>({tag,q,fig,hint,why,opts:mix([[right,null],...wrong])});
+/* graphs */
+const P={A:[45,120],B:[140,50],C:[140,190],D:[235,50],E:[235,190],F:[330,70],G:[375,180]};
+function graph(){const k=Object.keys(P),E=[];const add=(a,b)=>{if(a!==b&&!E.some(e=>e.includes(a)&&e.includes(b)))E.push(a+b)};
+ ["AB","AC"].forEach(e=>E.push(e));add("D",pick(["B","C"]));add("E",pick(["C","B"]));add("F",pick(["D","E"]));add("G",pick(["E","F"]));add(pick(["B","D"]),pick(["C","E"]));return E}
+const nb=(E,n)=>E.filter(e=>e.includes(n)).map(e=>e.replace(n,"")).sort();
+function bfs(E,s="A"){const order=[s],d={[s]:0},par={};for(let i=0;i<order.length;i++)for(const m of nb(E,order[i]))if(d[m]==null){d[m]=d[order[i]]+1;par[m]=order[i];order.push(m)}return{order,d,par}}
+const path=(p,t)=>t?[...path(p,p[t]),t]:[];
+const gfig=(E,hi=[],w)=>svg(E.map(e=>ln(P[e[0]],P[e[1]])+(w?box((P[e[0]][0]+P[e[1]][0])/2,(P[e[0]][1]+P[e[1]][1])/2,30,w[e]):"")).join("")+Object.entries(P).map(([n,[x,y]])=>box(x,y,36,n,hi.includes(n)?"var(--o)":"")).join(""));
+const nums=(n,why)=>[n-1,n+1,n+2].filter(x=>x>0).map(x=>[String(x),why]);
+const far=(E,b)=>pick(Object.keys(P).filter(n=>b.d[n]>=2));
+/* BFS */
+function bConcept(){return pick([
+ mc("BFS queue","What does BFS use to remember which places to visit?","","A queue: first in, first out","BFS finishes places near the start before farther ones, so the oldest waiting place goes first.",[["A stack: last in, first out","A stack makes you chase the newest place, going deeper and deeper. That is DFS."],["A sorted list by road length","That is closer to Dijkstra. Plain BFS ignores road lengths."]],"Think of a line at a ticket counter."),
+ mc("BFS guarantee","When does BFS give the shortest route?","","When every step costs the same","BFS counts steps, so fewest steps is shortest only if each step costs the same.",[["Always","With unequal costs, a route with more steps can be cheaper."],["Only when there are no loops","BFS handles loops by remembering visited places."]],"What does BFS count?")])}
+function bNext(){const E=graph(),b=bfs(E),k=2+rnd(3),seen=b.order.slice(0,k),ans=b.order[k],q=b.order.filter(n=>b.d[n]!=null&&!seen.includes(n)&&nb(E,n).some(m=>seen.includes(m)));
+ return mc("BFS visit order",`BFS starts at A, ties alphabetical. Visited so far: ${seen.join(", ")}. Which is next?`,gfig(E,seen),ans,`${ans} has been waiting longest in the queue. BFS takes places in the order they were discovered.`,mix(Object.keys(P).filter(n=>n!==ans&&!seen.includes(n))).slice(0,2).map(n=>[n,q.includes(n)?`${n} is waiting too, but it joined the queue after ${ans}.`:`${n} is not next to any visited place yet, so it is not in the queue.`]),`Queue now: ${q.join(", ")}`)}
+function bDist(){const E=graph(),b=bfs(E),t=far(E,b),n=b.d[t];return mc("Counting layers",`What is the fewest number of roads from A to ${t}?`,gfig(E,["A",t]),String(n),`One shortest route is ${path(b.par,t).join(" → ")}: ${n} roads.`,nums(n,`Count in layers: all places 1 road from A, then 2, and so on until you reach ${t}.`),"Mark the neighbours of A first, then their neighbours.")}
+function bBreak(){const W={AB:3,BD:3,AC:3,CE:3,ED:3},Q={A:[50,120],B:[210,45],C:[130,200],D:[370,120],E:[290,200]};
+ const fig=w=>svg(Object.keys(W).map(r=>{const a=Q[r[0]],b=Q[r[1]];return`<g ${tap(r)}>${ln(a,b,w[r]>3?"var(--o)":"var(--mute)",8)}${ln(a,b,"transparent",32)}${box((a[0]+b[0])/2,(a[1]+b[1])/2,60,w[r]+" min")}</g>`}).join("")+Object.entries(Q).map(([n,[x,y]])=>box(x,y,36,n,"AD".includes(n)?"var(--t)":"")).join(""));
+ return{tag:"Unequal costs",q:"Mission: the ambulance uses BFS from A to D. Tap one road to add traffic (10 min) so BFS’s route is no longer fastest.",fig:fig(W),hint:"BFS takes A → B → D because it has only 2 roads.",tap:k=>{const w={...W,[k]:10},x=w.AB+w.BD,y=w.AC+w.CE+w.ED;return{ok:x>y,fig:fig(w),why:x>y?`Broken! BFS still drives A→B→D in ${x} min, but A→C→E→D takes ${y}. Fix: Dijkstra, which adds up minutes.`:`BFS’s route takes ${x} min and the other takes ${y}. It is still fastest. Put traffic on a road BFS uses.`}}}}
+function bRoute(){const E=graph(),b=bfs(E),t=far(E,b),best=path(b.par,t),all=[];(function go(p){const n=p.at(-1);if(n===t){all.push(p);return}nb(E,n).forEach(m=>p.includes(m)||go([...p,m]))})(["A"]);
+ const long=mix(all.filter(p=>p.length>best.length)).slice(0,2).map(p=>[p.join(" → "),`This route works but uses ${p.length-1} roads. BFS finds one with ${best.length-1}.`]);
+ const skip=["A",t].join(" → ");return mc("Shortest route",`Which route would BFS return from A to ${t}?`,gfig(E,["A",t]),best.join(" → "),`It uses ${best.length-1} roads, the fewest possible. Ties go alphabetically.`,[...long,[skip,`There is no direct road from A to ${t}.`]],"Count roads, and check each one exists.")}
+function bCost(){const E=["AB","BD","AC","CE","ED"],a=2+rnd(6),c=2+rnd(3),w={AB:2,BD:a,AC:c,CE:c,ED:c},x=2+a,y=3*c,ok=x<=y;
+ const fig=svg(E.map(e=>{const Q={A:[50,120],B:[210,45],C:[130,200],D:[370,120],E:[290,200]},p=Q[e[0]],q=Q[e[1]];return ln(p,q)+box((p[0]+q[0])/2,(p[1]+q[1])/2,34,w[e])}).join("")+box(50,120,36,"A","var(--t)")+box(210,45,36,"B","var(--t)")+box(130,200,36,"C","var(--t)")+box(290,200,36,"E","var(--t)")+box(370,120,36,"D","var(--t)"));
+ return mc("Unequal costs","Numbers are minutes. Is BFS’s route from A to D also the fastest?",fig,ok?"Yes, it is fastest":"No, another route is faster",`BFS takes A→B→D (${x} min). A→C→E→D takes ${y} min.`,[[ok?"No, another route is faster":"Yes, it is fastest",`Add the minutes: A→B→D is ${x}, A→C→E→D is ${y}.`]],"BFS picks by road count. Now add the minutes.")}
+function bMaze(){let w,d,n=6,m=4;do{w=new Set();while(w.size<7)w.add(1+rnd(n*m-2));d={0:0};const q=[0];for(const c of q){const x=c%n;for(const t of[x?c-1:-1,x<n-1?c+1:-1,c-n,c+n])if(t>=0&&t<n*m&&!w.has(t)&&d[t]==null){d[t]=d[c]+1;q.push(t)}}}while(d[n*m-1]==null);
+ const k=d[n*m-1],fig=svg([...Array(n*m)].map((_,i)=>`<rect x="${62+(i%n)*50}" y="${18+(i/n|0)*50}" width="46" height="46" rx="7" fill="${w.has(i)?"var(--mute)":"var(--card)"}"/>${i===0||i===n*m-1?`<text x="${85+(i%n)*50}" y="${46+(i/n|0)*50}">${i?"E":"S"}</text>`:""}`).join(""));
+ return mc("BFS on grids","Fewest moves from S to E? Move up, down, left or right. Dark squares are walls.",fig,String(k),`BFS spreads out one move at a time and first reaches E after ${k} moves.`,[k+2,k+4,k-2].filter(x=>x>0).map(x=>[String(x),"Spread outward one layer at a time from S, numbering each square. Do not walk through walls."]),"Number every square 1 move from S, then 2, and so on.")}
+function bChoose(){const c=pick([["Find the fewest introductions to reach a person","BFS","Every introduction counts the same, so fewest steps is the answer."],["Find the cheapest train journey with different fares","Dijkstra","Fares differ, so counting stops is not enough."],["Find the fewest button presses to open a menu","BFS","Each press is one equal step."],["Find the quickest drive with live traffic times","Dijkstra","Roads take different times."]]);
+ return mc("Choosing a method",c[0]+". Which method fits?","",c[1],c[2],[["BFS","BFS treats every step as equal, but these steps have different costs."],["Dijkstra","It works, but tracking costs is wasted effort when every step is equal."],["DFS","DFS goes deep first and gives no promise of the shortest answer."]].filter(o=>o[0]!==c[1]),"Do all the steps cost the same?")}
+function bBlock(){let E,b,t,cut,n;do{E=graph();b=bfs(E);t=far(E,b);const p=path(b.par,t),i=rnd(p.length-1);cut=E.find(e=>e.includes(p[i])&&e.includes(p[i+1]));n=bfs(E.filter(e=>e!==cut)).d[t]}while(!n);
+ return mc("Adapting to change",`Road ${cut[0]}–${cut[1]} is now closed. What is the fewest number of roads from A to ${t}?`,gfig(E,["A",t]),String(n),`Run BFS again without ${cut[0]}–${cut[1]}: ${n} roads.`,nums(n,`Cover road ${cut[0]}–${cut[1]} and count layer by layer again.`),"Ignore the closed road completely.")}
+/* Binary search */
+const list=(dup)=>{const a=[];let v=rnd(9)+1;for(let i=0;i<7;i++){a.push(v);v+=dup&&i>1&&i<4?0:2+rnd(7)}return a};
+const trace=(a,t)=>{let l=0,h=a.length-1,s=[];while(l<=h){const m=(l+h)>>1;s.push(a[m]);if(a[m]===t)break;a[m]<t?l=m+1:h=m-1}return s};
+function sConcept(){return pick([
+ mc("Sorted data","What must be true before you use Binary Search?","","The data is in sorted order","It discards half by assuming everything on one side is smaller and the other side bigger.",[["The list is short","Binary Search is most useful on long lists."],["The numbers are all different","It still finds a value with repeats. It may not be the first copy."]],"Why is it safe to throw half away?"),
+ mc("Halving","About how many checks does it need for 1,000 sorted items at most?","","10","Each check halves what is left, and 2 to the power 10 is 1,024.",[["500","That is the average for checking one by one."],["100","Halving shrinks much faster than that."]],"1000, 500, 250 …")])}
+function sMid(){const a=list(),t=pick([a[1],a[5],a[6]]);return mc("Picking the middle",`You want ${t}. Which number does Binary Search check first?`,arr(a),String(a[3]),"With 7 items the middle is the 4th. It is checked whatever the target is.",[[String(a[0]),"Starting at the first item is Linear Search."],[String(t),"The algorithm does not know where the target is yet."]],"Count 7 items. Which position is in the middle?")}
+function sHalf(){const a=list(),i=pick([0,1,2,4,5,6]),r=i>3;return mc("Discarding half",`Target ${a[i]}. The middle is ${a[3]}. What happens next?`,arr(a,{3:"var(--o)"}),r?"Search the right half":"Search the left half",`${a[i]} is ${r?"bigger":"smaller"} than ${a[3]}, and the list rises left to right.`,[[r?"Search the left half":"Search the right half",`Every number on that side is ${r?"smaller":"bigger"} than ${a[3]}, so ${a[i]} cannot be there.`],["Check the next number","Stepping one at a time is Linear Search and wastes the sorted order."]],"Is the target bigger or smaller than the middle?")}
+function sBreak(){const a=list(),t=a[pick([4,5,6])];let sel=null,b=[...a];const fig=()=>arr(b,sel==null?{}:{[sel]:"var(--o)"},1);
+ return{tag:"Sorted data",q:`Mission: swap two numbers so Binary Search cannot find ${t}. Tap one, then another.`,fig:fig(),hint:`It checks ${a[3]} first and goes right. What if ${t} were on the left?`,tap:k=>{k=+k;if(sel==null){sel=k;return{pending:1,fig:fig()}}b=[...a];[b[sel],b[k]]=[b[k],b[sel]];sel=null;const s=trace(b,t),ok=!s.includes(t);let f;if(ok)f=arr(b);else{b=[...a];f=arr(b,{},1)}return{ok,fig:f,why:ok?`Broken! It checked ${s.join(", ")} and gave up, though ${t} is in the list. Fix: sort first, or use Linear Search.`:`It checked ${s.join(", ")} and still found ${t}. The list has been reset. Move ${t} to the half it will discard.`}}}}
+function sCount(){const a=list(),t=pick(a),s=trace(a,t),n=s.length;return mc("Tracing",`How many checks to find ${t}?`,arr(a),String(n),`It checks ${s.join(" → ")}.`,[1,2,3,4].filter(x=>x!==n).map(x=>[String(x),`Trace it: check the middle, keep one half, repeat. Count until you land on ${t}.`]),"Start with position 4.")}
+function sTrace(){const a=list(),t=a[pick([0,2,4,6])],s=trace(a,t),good=s.join(" → ");return mc("Tracing",`Which numbers are checked, in order, to find ${t}?`,arr(a),good,"Each check is the middle of what is left.",[[a.slice(0,a.indexOf(t)+1).join(" → "),"That checks one by one, which is Linear Search."],[[a[3],t].filter((v,i,x)=>x.indexOf(v)===i).join(" → ")+(s.length<3?" → "+t:""),"After the middle it checks the middle of the remaining half, not the target directly."]],"After 4th: the 2nd or the 6th.")}
+function sFirst(){const a=list(1),v=a[3];return mc("First occurrence",`You need the FIRST ${v}. The middle (position 4) is ${v}. What now?`,arr(a,{3:"var(--o)"}),"Remember it and keep searching left",`An earlier copy may exist. Here the first ${v} is at position ${a.indexOf(v)+1}.`,[["Stop, it is found",`Position 4 holds ${v}, but an earlier copy exists.`],["Keep searching right","Everything to the right comes later, so it cannot be the first copy."]],"Where would an earlier copy be?")}
+function sCap(){const w=mix([2,3,4,5,6]),days=2+rnd(2),need=c=>w.reduce((r,x)=>r[1]+x>c?[r[0]+1,x]:[r[0],r[1]+x],[1,0])[0];let c=6;while(need(c)>days)c++;
+ return mc("Search on the answer",`Parcels of ${w.join(", ")} kg must go in this order within ${days} days. What is the smallest daily van capacity?`,"",c+" kg",`${c} kg needs ${need(c)} days, but ${c-1} kg needs more than ${days} days or cannot carry the biggest parcel. Since bigger vans never need more days, you can binary search the capacity.`,[[c-1+" kg",`With ${c-1} kg the parcels do not fit in ${days} days.`],[c+2+" kg",`It works, but a smaller van also finishes in time.`]],"Guess a capacity, count the days, then halve the range.")}
+function sDesc(){const a=list().reverse();return mc("Adapting to change","This list is sorted from big to small. The target is bigger than the middle. Where do you search?",arr(a,{3:"var(--o)"}),"The left half","In a falling list, bigger numbers are on the left. The rule must match the order.",[["The right half","That is the rule for a rising list. Here the right side holds smaller numbers."],["Binary Search cannot work","It can: the data is still sorted. Only the direction is reversed."]],"Where are the big numbers?")}
+/* BFS content */
+const T={A:[210,35],B:[125,110],C:[295,110],D:[55,195],E:[160,195],F:[260,195],G:[365,195]},TG=["AB","AC","BD","BE","CF","CG"];
+const gr=(N,E,w={},hi=[],tp)=>svg(E.map(e=>{const a=N[e[0]],b=N[e[1]];return(tp?`<g ${tap(e)}>`+ln(a,b,"transparent",32):"<g>")+ln(a,b)+(w[e]?box((a[0]+b[0])/2,(a[1]+b[1])/2,54,w[e]):"")+"</g>"}).join("")+Object.entries(N).map(([n,[x,y]])=>box(x,y,36,n,hi.includes(n)?"var(--o)":"")).join(""));
+const tg=(hi)=>gr(T,TG,{},hi);
+const M={A:[50,120],B:[210,45],C:[130,200],D:[370,120],E:[290,200]},ME=["AB","BD","AC","CE","ED"];
+const mins=o=>Object.fromEntries(ME.map(e=>[e,(o[e]||3)+" min"]));
+const CODE=`<pre style="overflow-x:auto;background:var(--soft);padding:12px;border-radius:12px;font-size:.85rem">from collections import deque
+def bfs(graph, start):
+    queue = deque([start])
+    parent = {start: None}
+    order = []
+    while queue:
+        node = queue.popleft()
+        order.append(node)
+        for neighbour in graph[node]:
+            if neighbour not in parent:
+                parent[neighbour] = node
+                queue.append(neighbour)
+    return order, parent</pre>`;
+const turn=(q,right,w1,w2,why)=>[q,right,[w1,why],[w2,why]];
+/* diagrams */
+const D=(pos,edges,w,hi)=>gr(pos,edges.split(" "),w,hi);
+const DIA={A:[60,120],B:[190,45],C:[190,195],D:[330,120]},TRI={A:[70,180],B:[210,45],C:[350,180]},SPL={A:[40,70],B:[140,70],C:[240,70],D:[150,180],E:[270,180]},
+CHAIN={A:[50,120],C:[150,120],F:[250,120],G:[350,120]},FR={A:[40,120],B:[125,50],C:[125,190],D:[210,120],E:[295,120],F:[380,120]};
+const STAR=(()=>{const n={A:[210,45]};"BCDEFG".split("").forEach((k,i)=>n[k]=[45+i*66,185]);return n})(),SE="AB AC AD AE AF AG";
+const stack=(...a)=>a.join('<div style="height:8px"></div>');
+const cap=t=>`<p class="mute" style="margin:6px 0 0">${t}</p>`;
+/* queue, layer and process charts */
+const queue=q=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0"><b>Queue front →</b>${q.split("").map(x=>`<span style="border:2px solid var(--t);border-radius:8px;padding:4px 12px;font-weight:600">${x}</span>`).join("")||"<span>empty</span>"}</div>`;
+const layers=()=>`<div style="text-align:center">${[["Layer 0 · start","A"],["Layer 1 · one road away","B C"],["Layer 2 · two roads away","D E F G"]].map(([t,n])=>`<div style="border:2px solid var(--line);border-radius:12px;padding:8px"><div class="mute">${t}</div>${n.split(" ").map(x=>`<span style="display:inline-block;margin:3px;background:var(--o);color:#fff;border-radius:8px;padding:4px 13px;font-weight:600">${x}</span>`).join("")}</div>`).join('<div style="font-size:1.4rem">↓</div>')}</div>`;
+const flow=()=>`<div style="text-align:center">${["Put the start in the queue and mark it","Remove the node at the front","Add each unmarked neighbour to the back and mark it","Is the queue empty? No: go back to step 2","Yes: stop"].map((t,i)=>`<div style="border:2px solid var(--${i===3?"o":"t"});border-radius:12px;padding:8px">${i+1}. ${t}</div>`).join("<div>↓</div>")}</div>`;
+const ROWS=[["0","-","A","A"],["1","A","B, C","B, C"],["2","B","D, E","C, D, E"],["3","C","F, G","D, E, F, G"],["4","D","-","E, F, G"],["5","E","-","F, G"],["6","F","-","G"],["7","G","-","Empty"]];
+const table=n=>`<div class="wrap"><table><tr><th>Turn</th><th>Removed</th><th>Newly found</th><th>Queue after</th></tr>${ROWS.slice(0,n+1).map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</table></div>`;
+const BL=[
+["What is breadth-first search?","You start at an ambulance station, A. BFS finds what is one road away, then two roads away, and so on. Like ripples in water.",tg(["A"])],
+["Explore in layers","BFS finishes one whole layer before moving to the next.",stack(tg(["A","B","C"]),layers()),["Which places are in layer 1?","B and C",["D and E","Those are two roads from A."],["A and B","A is the start, layer 0."]]],
+["Words to know","A <b>node</b> is a place and an <b>edge</b> is a road. A picture of nodes and edges is a <b>graph</b>. Neighbours share an edge. To <b>mark</b> a node means to remember that BFS has already found it. A <b>path</b> follows edges from one node to another.",tg(["B"]),["Which are all the neighbours of B?","A, D and E",["D and E only","The edge back to A counts too."],["A and C","There is no edge between B and C."]]],
+["The queue","First in, first out. Remove from the front and add at the back. Mark a node the moment it joins. Add neighbours in alphabetical order.",queue("BC"),["You remove B, then add D and E. What is the queue?","C, D, E",["D, E, C","New arrivals join at the back."],["B, C, D, E","B has been removed."]]],
+["The process as a flowchart","These are the steps BFS repeats.",flow()],
+["Start: turn 0","A goes into the queue. We will fill this table one turn at a time.",stack(tg(["A"]),queue("A"),table(0))],
+["Turn 1","Remove A and add its new neighbours.",stack(tg(["A"]),queue("A"),`<div id="tbl">${table(0)}</div>`),["What is the queue after turn 1?","B, C",["C, B","Neighbours join alphabetically."],["A, B, C","A has been removed."]],1],
+["Turn 2","A is done. B is now at the front.",stack(tg(["A","B"]),queue("BC"),`<div id="tbl">${table(1)}</div>`),["What is the queue after turn 2?","C, D, E",["D, E, C","C was already waiting."],["C, E, D","D comes before E alphabetically."]],2],
+["Turn 3","C is now at the front.",stack(tg(["A","B","C"]),queue("CDE"),`<div id="tbl">${table(2)}</div>`),["What is the queue after turn 3?","D, E, F, G",["F, G, D, E","New arrivals join at the back."],["D, E","C adds F and G."]],3],
+["Turns 4 to 7","D, E, F and G have no new neighbours, so each one just leaves the queue. When it is empty, BFS stops.",stack(tg("ABCDEFG".split("")),queue(""),table(7))],
+["The whole table, step by step","<ol><li><b>Turn 0:</b> only the start, A, is waiting.</li><li><b>Turn 1:</b> A leaves. It finds B and C (layer 1).</li><li><b>Turn 2:</b> B leaves. It finds D and E, which wait behind C.</li><li><b>Turn 3:</b> C leaves. It finds F and G.</li><li><b>Turns 4–7:</b> layer 2 leaves in order and finds nothing new.</li></ol>The <b>Removed</b> column, top to bottom, is the BFS order: A, B, C, D, E, F, G.",stack(layers(),table(7))],
+["Cycles","Without marks, BFS would keep adding the same nodes around this loop forever. With marks, each reachable node joins once.",D(TRI,"AB BC AC"),["When should a node be marked?","When it joins the queue",["When it leaves the queue","Two neighbours could add it twice before that."],["At the very end","BFS would repeat nodes all along."]]],
+["Shortest path","A node’s <b>parent</b> is the node that first found it. Save each parent. E came from B, and B came from A. Reverse it: A → B → E. You can stop once the goal is first found.",tg(["A","B","E"])],
+["From graph to Python","A <b>deque</b> is Python’s queue. <b>popleft()</b> removes the front and <b>append()</b> adds to the back, so it is first in, first out.<br><br><b>Careful:</b> pop() would remove the newest node, and appendleft() would push new nodes to the front. Either way new nodes jump ahead, BFS dives deep first (that is <b>depth-first search, DFS</b>) and can miss the shortest path.<br><br><b>graph[node]</b> is that node’s list of neighbours, called an <b>adjacency list</b>. <b>parent</b> also remembers who is marked.",CODE],
+["Count the work","<b>V</b> is the number of nodes and <b>E</b> the number of edges. <b>O( )</b> says how work grows as the graph grows.<br><br><b>Time O(V + E):</b> each node and edge is handled about once.<br><b>Space O(V):</b> the queue and marks hold at most all the nodes.<br><br>In the first picture (a star) six nodes wait at once. In the second (a chain) only one waits.",stack(D(STAR,SE),D(CHAIN,"AC CF FG"))],
+["Unequal costs","BFS counts edges, not minutes. A → B → D has fewer roads but takes 13 minutes. <b>Dijkstra</b> removes the node with the lowest total cost instead, and needs costs that are not negative.",gr(M,ME,mins({BD:10}),["A","D"])],
+["Grids are graphs too","In a maze, each open square is a node. Squares next to each other (up, down, left, right) share an edge. Walls are left out. BFS numbers the squares 1 move away, then 2, and so on.",svg([0,1,2,"S"].slice(0,0).join("")+["S","1","2","1","■","3","2","3","4"].map((v,i)=>box(150+(i%3)*60,50+(i/3|0)*60,50,v,v==="■"?"var(--mute)":"")).join(""))],
+["Keep, modify or replace","<b>Keep</b> BFS if the change does not affect what you need.<br><b>Modify</b> it for a new goal: save parents, stop after 3 layers, or start from several nodes.<br><b>Replace</b> it when costs are unequal.",flow()]];
+/* Level 2: [question, right, wrong, why, wrong, why, explanation, figure] */
+const Q2=[
+["A discovers B, then C. B discovers D. Which node leaves the queue next?","C","D","C was already waiting when B discovered D.","B","B has already left.","C entered before D.",""],
+["On this graph, what is the queue right after C finishes?","D, E, F, G","E, F, G","D has not been removed yet.","F, G, D, E","New arrivals join at the back.","B added D and E before C added F and G.",tg(["A","B","C"])],
+["Which nodes are exactly two edges from A?","D, E, F, G","B, C","Those are one edge away.","D, E only","F and G, children of C, are also two away.","Children of B and C are two edges away.",tg(["A"])],
+["Neighbours are taken in REVERSE alphabetical order. What is the removal order?","A, C, B, G, F, E, D","A, C, B, D, E, F, G","C leaves first, so its children G and F join first.","A, B, C, G, F, E, D","Reverse order puts C before B.","Reverse each node’s neighbours but keep FIFO.",tg(["A"])],
+["Two BFS runs from A visit B and C in opposite orders. Can both be correct?","Yes, order within a layer can differ","No, BFS has one fixed order","The order of ties depends on how neighbours are listed.","Only if the graph is a chain","A chain has no two nodes in one layer.","Distances stay the same.",""],
+["In the code, popleft() is replaced with pop(). What happens?","It explores depth-first and can miss a shortest path","It runs the same","pop() takes the newest item, not the oldest.","It crashes","pop() is valid on a deque.","The newest item leaves first.",CODE],
+["A programmer writes queue.appendleft(neighbour). How do you fix it?","Use queue.append(neighbour)","Use queue.pop()","That changes removal and still breaks the order.","Remove the visited check","That causes repeats and loops.","Adding at the front lets new nodes jump the queue.",CODE],
+["Edges A–B, A–C, B–D, C–D. Nodes are marked only when removed. Which can enter the queue twice?","D","B","B is added once, by A.","A","A is removed and marked first.","B and C can both add D before it is removed.",""],
+["Triangle A–B–C with all visited checks removed. Will BFS finish?","No, the queue never empties","Yes, after 3 nodes","Without marks, seen nodes are added again.","Yes, after 6 nodes","Each removal keeps adding neighbours.","It loops forever.",""],
+["Edges A–B, B–C, D–E. Run BFS from A with goal E. What happens?","The queue empties: E is unreachable","It reaches E through C","There is no edge from C to D or E.","It loops forever","Visited marks prevent that.","Only A, B and C are explored.",""],
+["Parent table: G:F, F:C, C:A, A:None. What is the path to G?","A–C–F–G, 3 edges","G–F–C–A, 4 edges","Reverse it, and count edges, not nodes.","A–F–C–G, 3 edges","Follow each parent in turn.","Follow parents from G, then reverse.",""],
+["You need one shortest path. Can you stop when BFS first DISCOVERS the goal?","Yes, after recording its parent","No, wait until the queue is empty","All shorter layers already had their chance to find it.","Only if the graph has no cycles","Visited marks already handle cycles.","The first discovery is along a shortest path.",""],
+["With adjacency lists, what are BFS’s worst-case time and extra space?","O(V + E) time, O(V) space","O(V) time, O(E) space","Edges must be scanned too.","O(V × E) time, O(1) space","The queue and visited set need memory.","V is nodes, E is edges.",""],
+["A centre with 100 leaves, or a chain of 101 nodes started at one end. Which queue peaks higher?","The star, with 100","The chain, with 101","Only one node waits at a time in a chain.","They are equal","Queue size depends on shape, not node count.","All leaves wait together in the star.",""],
+["True or false? If road times differ, BFS must choose a slower route.","False","True","The fewest-road route can still be fastest.","True, if there is a cycle","A cycle does not make its route slow.","Unequal times only remove the guarantee.",""],
+["A–B takes 3 min, B–D takes x. A–C–E–D takes 9. When is BFS’s A–B–D strictly slower?","x > 6","x > 9","Add the 3 minutes of A–B first.","x ≥ 6","At exactly 6 the routes tie.","3 + x must exceed 9.",""],
+["Which triangle makes BFS miss the fastest route from A to D?","A–D 7, A–B 2, B–D 3","A–D 4, A–B 2, B–D 3","Here the direct road is faster than 5.","A–D 5, A–B 2, B–D 3","That is a tie.","BFS takes one road costing 7; two roads cost 5.",""],
+["Roads have varying, non-negative times. Which finds the fastest route?","Dijkstra","BFS","BFS only counts roads.","DFS","DFS gives no shortest-route promise.","Dijkstra picks the lowest total cost first.",""],
+["All roads take 3 min but one route charges a toll. Does BFS guarantee the lowest toll?","No, use tolls as costs","Yes, times are equal","Equal time says nothing about tolls.","Yes, if it has fewer roads","A short route may carry the toll.","Optimise what you care about.",""],
+["In a puzzle each move costs one turn. What finds the fewest turns?","BFS: states are nodes, moves are edges","DFS: moves are nodes","DFS does not promise the fewest moves.","Dijkstra is required","All moves cost the same, so BFS is enough.","Each move is one equal edge.",""]];
+/* Level 2 diagrams, one per challenge */
+const P2=tg(["A"]),diamond=D(DIA,"AB AC BD CD"),loop=D(TRI,"AB BC AC");
+const FIG=[D(DIA,"AB AC BD"),tg(["A","B","C"]),P2,P2,D(TRI,"AB AC"),stack(P2,CODE),stack(P2,CODE),diamond,loop,D(SPL,"AB BC DE",{},["A","E"]),
+D(CHAIN,"AC CF FG",{},["G"]),P2,P2,stack(D(STAR,SE),D(CHAIN,"AC CF FG")),gr(M,ME,mins({BD:10}),["A","D"]),gr(M,ME,{AB:"3",BD:"x",AC:"3",CE:"3",ED:"3"},["A","D"]),
+stack(...[["7","2","3"],["4","2","3"],["5","2","3"]].map((w,i)=>cap("Triangle "+(i+1))+D({A:[60,90],B:[210,30],D:[360,90]},"AD AB BD",{AD:w[0],AB:w[1],BD:w[2]}).replace("0 0 420 240","0 0 420 120"))),
+gr(M,ME,mins({BD:10,AC:4}),["A","D"]),gr(M,ME,{AB:"₹50",BD:"₹60",AC:"₹0",CE:"₹0",ED:"₹0"},["A","D"]),D(DIA,"AB AC BD CD",{},["A","D"])+cap("Circles: puzzle states. Lines: legal moves.")];
+const bDecode=Q2.map((d,i)=>()=>mc(["Queue order","Queue order","Layers","Queue order","Tie order","Code","Code","Visited marks","Visited marks","Unreachable nodes","Shortest path","Shortest path","Complexity","Queue memory","Unequal costs","Unequal costs","Unequal costs","Choosing a method","Choosing a method","Modelling"][i],d[0],FIG[i],d[1],d[6],[[d[2],d[3]],[d[4],d[5]]],"Look at the diagram. Recall the queue rule and what BFS counts."));
+/* Level 3 */
+const pred=()=>mc("Unequal costs","Predict: only A–C now takes 10 minutes. Does BFS’s route still win?",gr(M,ME,mins({AC:10}),["A","D"]),"Yes, 6 against 16","BFS takes A–B–D and never uses A–C.",[["No, BFS switches route","BFS does not read travel times."],["No, any traffic breaks it","Only traffic that changes the fastest route matters."]],"Which roads does A–B–D use?");
+const social=()=>mc("Counting layers","Social network: who is within three friendship links of A (not counting A)?",D(FR,"AB AC BD CD DE EF",{},["A"]),"B, C, D, E","B and C are 1 link away, D is 2, E is 3 and F is 4.",[["B, C, D, E, F","F is four links away."],["B, C, D","E is exactly three links away."]],"Count layer by layer.");
+const memory=()=>mc("Queue memory","Your queue has 4 slots and BFS starts at A. What happens?",D(STAR,SE,{},["A"]),"It overflows: 6 slots are needed","All six neighbours wait at once.",[["It fits, because only 1 waits","That is true for a chain, not a star."],["It fits after 4 removals","All six are added while processing A."]],"What joins the queue when A is processed?");
+function mystery(){const N={P:[60,180],Q:[210,45],R:[360,180]},E=["PQ","QR","PR"],fig=w=>gr(N,E,w,["P","R"],1);
+ return{tag:"Counterexample",q:"A hidden method takes the fewest roads and ignores costs. All roads cost 2. Tap ONE road to raise it to 5, so the method misses the cheapest route from P to R.",fig:fig({PQ:2,QR:2,PR:2}),hint:"Which road does the method take from P to R?",tap:k=>{const w={PQ:2,QR:2,PR:2,[k]:5};return{ok:k==="PR",fig:fig(w),why:k==="PR"?"P–R now costs 5 but P–Q–R costs 4. The hidden method is BFS.":"The method takes P–R, which still costs 2. Raise a road it uses."}}}}
+const HE=["AB","AC","BD","CD","DE"],HN={A:[40,120],B:[130,45],C:[130,195],D:[225,120],E:[360,120]};
+const critical=()=>{const fig=cut=>gr(HN,HE.filter(e=>e!==cut),{},["A","E"],1);return{tag:"Critical road",q:"Flood mission: tap the ONE road whose closure would cut rescuers at A off from the village at E.",fig:fig(),hint:"Look for a road with no other way around it.",tap:k=>({ok:k==="DE",fig:fig(k),why:k==="DE"?"D–E is the only way to E. BFS would empty its queue without finding E.":"There is still another way round, so BFS finds a new route."})}};
+function spread(){const E=graph(),b=bfs(E),n=Math.max(...Object.values(b.d));return mc("Spreading layers","Each letter is a house and each line is a phone link. At minute 0, house A has a flood warning. Every minute, each house that has it passes it to all directly linked houses. After how many minutes do all houses have the warning?",gfig(E,["A"]),String(n),`${[...Array(n)].map((_,i)=>`Minute ${i+1}: ${b.order.filter(x=>b.d[x]===i+1).join(", ")}`).join(". ")}. So everyone has it after ${n} minutes. Lines that cross do not connect.`,nums(n,"Find the layer of the node farthest from A."),"Count layers until no node is left.")}
+function hospital(){let E,b;do{E=graph();b=bfs(E)}while(b.d.F===b.d.G);const w=b.d.F<b.d.G?"F":"G";return mc("Nearest goal","There are hospitals at F and G. All roads are equal. Which is nearer to A?",gfig(E,["A","F","G"]),w,`F is ${b.d.F} roads away and G is ${b.d.G}.`,[[w==="F"?"G":"F","Count the fewest roads to each hospital."],["Both are equally near","Count layer by layer; they differ."]],"Which does BFS reach first?")}
+const CASES=[
+["Only road C–E is slow. You need the fastest route from A to D.",{CE:10},0,"the route A–B–D does not use C–E","BFS can only count to two","traffic never matters"],
+["Every road now takes 7 minutes. You need the fastest route.",{AB:7,BD:7,AC:7,CE:7,ED:7},0,"all costs are still equal","BFS adds up the minutes","seven is a small number"],
+["You need every place within two roads of A, and no farther.",{},1,"links are equal, so just stop after layer 2","costs are now unequal","BFS cannot count layers"],
+["Ambulance stations are at A and D. For each place, find the distance to its nearest station.",{},1,"put both A and D in the queue at the start","a stack handles two starts","two starts make costs unequal"],
+["Road B–D is now slow. You need the fastest route from A to D.",{BD:10},2,"costs are unequal and fewest roads is slower","the graph has a cycle","A has two neighbours"],
+["Roads now take different times because of rain. You need the quickest route to D.",{AB:8,BD:9,AC:2,CE:2,ED:2},2,"BFS counts roads and ignores time","marking nodes no longer works","a queue cannot hold five places"]];
+const DEC=["Keep BFS","Modify BFS","Replace with Dijkstra"];
+const decide=()=>mix(CASES).map(([t,w,d,right,w1,w2])=>()=>{const other=[0,1,2].filter(i=>i!==d);return mc("Keep, modify or replace",t+" Choose the decision with the right reason.",gr(M,ME,mins(w),["A","D"]),`${DEC[d]}: ${right}`,`${DEC[d]}, because ${right}.`,[[`${DEC[other[0]]}: ${w1}`,"Check what actually changed: the costs, the goal, or neither."],[`${DEC[other[1]]}: ${w2}`,"That reason is not true here. Look at the diagram and the goal."]],"Are costs equal? Has the goal changed?")});
+const A={bfs:{n:"Breadth-First Search",d:"Explore nearest places first. Find the fewest steps.",i:"🚑",l:[bDecode,null]},
+ bin:{n:"Binary Search",d:"Check the middle. Throw away half. Repeat.",i:"📇",l:[[sConcept,sMid,sHalf,sTrace,sCount],[sBreak,sFirst,sCap,sDesc,sCap]]}};
+/* Level 1: lessons */
+const TE=["AB","AC","BD","CE","DF"],L=[3,8,12,17,23,31,40];
+const C={bfs:BL,
+bin:[
+["What is Binary Search?","A fast way to find an item in a SORTED list. It checks the middle and throws away the half that cannot hold the target.",arr(L)],
+["The idea behind it","<b>Binary</b> means two. Each check splits the list into two sides, and you keep only one.<br><br>Think of a dictionary: you open the middle, see whether your word comes earlier or later, and ignore the other half.",""],
+["How it works","1. Mark the first and last positions of the part you are searching.<br>2. Check the middle item.<br>3. If it is the target, stop.<br>4. If the target is bigger, keep the right half. If smaller, keep the left half (for a list sorted small to big).<br>5. Repeat until found or nothing is left.<br><br>Now watch it on an example.",""],
+["Step 1: find the middle","Let us find 31. There are 7 numbers, so the middle is the 4th one: 17.",arr(L,{3:"var(--o)"})],
+["Step 2: throw away half","31 is bigger than 17. The list is sorted, so 31 cannot be on the left. Keep only 23, 31, 40.",arr(L,{4:"var(--t)",5:"var(--t)",6:"var(--t)"})],
+["Step 3: repeat","The middle of 23, 31, 40 is 31. Found it in just 2 checks. Checking one by one would need 6.",arr(L,{5:"var(--g)"})],
+["The rule","If the target equals the middle, stop. If it is bigger, go right. If smaller, go left. If nothing is left, it is not there.",""],
+["Why is it fast?","Each check halves what is left. 1,000 items need at most 10 checks. This is written O(log n).",""],
+["Remember its limit","The list must be sorted, and you must know whether it goes small to big or big to small.",""]]};
+function learn(k,n){const c=C[k][n],last=n===C[k].length-1;if(last){S.s[k+0]={best:1};save()}
+ show(`<p class="mute">${A[k].n} · Learn · Card ${n+1} of ${C[k].length}</p><div class="bar"><i style="width:${(n+1)/C[k].length*100}%"></i></div><div class="card" style="max-width:620px;margin:auto" data-row="${c[4]||""}"><h2>${c[0]}</h2>${c[2]}<div style="font-size:1.05rem;margin:12px 0">${c[1]}</div>${c[3]?`<p><b>Try it:</b> ${c[3][0]}</p>${mix([[c[3][1],""],c[3][2],c[3][3]]).map(o=>`<button class="opt" data-try="${o[1]?o[1]:"ok"}">${o[0]}</button>`).join("")}<div id="fb" aria-live="polite"></div><br>`:""}<div style="display:flex;justify-content:space-between;gap:8px">${n?`<button data-card="${k},${n-1}">← Back</button>`:`<button data-alg="${k}">All levels</button>`}${last?`<button class="go" data-lv="${k},1">Answer questions →</button>`:`<button class="go" data-card="${k},${n+1}">Next card →</button>`}</div></div>`)}
+/* screens */
+let ses;
+const best=(k,i)=>S.s[k+i]?.best||0;
+const show=h=>{app.innerHTML=`<nav><button data-go="home">◆ Break the Algorithm</button><button data-go="teach">Teacher dashboard</button></nav>`+h;scrollTo(0,0)};
+function home(){show(`<h1>Every algorithm has a weakness.<br><span style="color:var(--o)">Find it.</span></h1><p class="mute">Learn how it works, answer questions, then apply it to real problems.</p><div class="grid">`+
+ Object.entries(A).filter(([k])=>k==="bfs").map(([k,a])=>{const p=[1,2].reduce((s,i)=>s+best(k,i),0);return`<div class="card"><h2>${a.i} ${a.n}</h2><p class="mute">${a.d}</p><div class="bar"><i style="width:${p/(size(k,1)+size(k,2))*100}%"></i></div><p class="mute">Best scores: ${p} of ${size(k,1)+size(k,2)}</p><button class="go" data-alg="${k}">Start learning</button></div>`}).join("")+
+ ["Binary Search","Depth-First Search","A* Search"].map(n=>`<div class="card soon"><h2>${n}</h2><p>Coming soon</p></div>`).join("")+`</div>`)}
+function alg(k){const t=["Discover","Decode","Disrupt"],d=["Flashcards that teach the algorithm step by step, with pictures.","Check your understanding: trace steps and predict what happens.","Real situations, changed conditions and missions where you break it."];
+ show(`<h1>${A[k].n}</h1><p class="mute">${A[k].d}</p><div class="grid">`+t.map((n,i)=>`<div class="card"><p class="mute">Level ${i+1}</p><h2>${n}</h2><p>${d[i]}</p><p class="mute">${i?`Best: ${best(k,i)} of ${size(k,i)}`:best(k,0)?"Completed ✓":`${C[k].length} cards`}</p><button class="go" data-lv="${k},${i}">Start</button></div>`).join("")+`</div>`)}
+const L3=()=>[bBreak,pred,social,memory,mystery,bMaze,spread,hospital,critical,bBlock,...decide()];
+const size=(k,i)=>k==="bin"?5:i===1?20:16;
+function start(k,i){if(!i)return learn(k,0);ses={k,i,n:0,score:0,list:k==="bfs"?(i===1?bDecode:L3()):A[k].l[i-1]};next()}
+function next(){const{k,i,n}=ses;if(n===ses.list.length)return end();const q=ses.list[n]();ses.q=q;ses.tried=0;ses.done=0;
+ show(`<p class="mute">${A[k].n} · ${LV[i]} · Question ${n+1} of ${ses.list.length}</p><div class="bar"><i style="width:${n/ses.list.length*100}%"></i></div><div class="grid">${q.fig?`<div class="card" id="fig">${q.fig}</div>`:""}<div class="card"><h2 style="font-size:1.25rem">${q.q}</h2>${(q.opts||[]).map((o,j)=>`<button class="opt" data-o="${j}">${o[0]}</button>`).join("")}<div id="hint">${i===1?`<button class="opt" data-hint="1">💡 Show hint</button>`:""}</div><div id="fb" aria-live="polite"></div></div></div>`)}
+const $=i=>document.getElementById(i);
+function judge(ok,why){const q=ses.q;if(!ses.tried){ses.tried=1;if(ok)ses.score++;else{S.miss[q.tag]=(S.miss[q.tag]||0)+1;save()}}
+ $("fb").innerHTML=`<div class="note" style="border-left:5px solid var(--${ok?"g":"r"})"><b>${ok?"Correct.":"Not this one."}</b> ${why}${ok?"":" Try again."}</div>`+(ok?`<button class="opt go" data-next="1">${ses.n<ses.list.length-1?"Next question":"See result"}</button>`:"");
+ if(ok){ses.done=1;}else if(ses.i===2)$("hint").innerHTML=`<div class="note">💡 ${q.hint}</div>`}
+function end(){const{k,i,score}=ses,r=S.s[k+i]||{best:0,runs:0};S.s[k+i]={best:Math.max(r.best,score),runs:r.runs+1};save();
+ show(`<div class="card" style="text-align:center"><h1>${score} of ${ses.list.length}</h1><p>${score>=ses.list.length*.8?"Strong work. You are ready for the next step.":"Read the explanations and try a fresh set. Questions change each time."}</p><button class="go" data-lv="${k},${i}">New set</button> ${i<2?`<button data-lv="${k},${i+1}">Next level</button>`:""} <button data-alg="${k}">All levels</button></div>`)}
+function teach(){const tags=Object.entries(S.miss).sort((a,b)=>b[1]-a[1]),c=(k,i)=>S.s[k+i]?(i?best(k,i)+"/"+size(k,i):"Read"):"–",me=["This device",...["bfs"].map(k=>[0,1,2].map(i=>c(k,i)).join(" · ")),tags[0]?.[0]||"Nothing yet"];
+ const rows=[me,["Sample: Asha","Read · 16/20 · 9/16","Unequal costs"],["Sample: Rohan","Read · 9/20 · –","Visited marks"],["Sample: Meera","Read · 19/20 · 13/16","Queue memory"]];
+ show(`<h1>Teacher dashboard</h1><p class="mute">Shown as Learn · Answer · Apply. Scores are first-try answers. Rows marked Sample are made-up examples.</p><div class="card wrap"><table><tr><th>Student</th><th>BFS</th><th>Needs help with</th></tr>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</table></div><div class="card" style="margin-top:14px"><h2>Mistakes on this device</h2>${tags.length?tags.map(([t,n])=>`<p style="margin:8px 0 0">${t}: ${n}</p><div class="bar"><i style="width:${n/tags[0][1]*100}%;background:var(--o)"></i></div>`).join("")+`<p><b>Suggested next practice:</b> questions on “${tags[0][0]}”.</p>`:"<p>Play a level to see mistakes here.</p>"}</div>`)}
+app.addEventListener("click",e=>{const g=e.target.closest("[data-k]");if(g&&ses?.q.tap&&!ses.done){const r=ses.q.tap(g.dataset.k);$("fig").innerHTML=r.fig;if(!r.pending)judge(r.ok,r.why);return}
+ const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.try){const ok=d.try==="ok";b.classList.add(ok?"ok":"no");const row=b.closest("[data-row]").dataset.row;if(ok&&row)$("tbl").innerHTML=table(+row);$("fb").innerHTML=`<div class="note">${ok?"<b>Correct.</b>":d.try+" Try again."}</div>`;return}if(d.card){const[k,n]=d.card.split(",");return learn(k,+n)}if(d.go)d.go==="home"?home():teach();else if(d.alg)alg(d.alg);else if(d.lv){const[k,i]=d.lv.split(",");start(k,+i)}
+ else if(d.next){ses.n++;next()}else if(d.hint)$("hint").innerHTML=`<div class="note">💡 ${ses.q.hint}</div>`;
+ else if(d.o&&!ses.done){const o=ses.q.opts[d.o];b.classList.add(o[1]==null?"ok":"no");judge(o[1]==null,o[1]??ses.q.why)}});
+app.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.dataset?.k!=null){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}))}});
+home();
+</script></body></html>
